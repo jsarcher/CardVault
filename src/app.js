@@ -27,6 +27,7 @@ const LS_AUTO_DRIVE = 'cardvault_auto_drive_backup';
 const state = {
   cards: [],
   searchQuery: '',
+  activeHashtags: new Set(),
   highlightedCardId: null,
   selectedCardId: null,
   detailSide: 'front',
@@ -43,6 +44,7 @@ const els = {
   cardCountSubtitle: document.getElementById('cardCountSubtitle'),
   searchInput: document.getElementById('searchInput'),
   clearSearchBtn: document.getElementById('clearSearchBtn'),
+  hashtagFilterBar: document.getElementById('hashtagFilterBar'),
   azJumpBar: document.getElementById('azJumpBar'),
   cardsContainer: document.getElementById('cardsContainer'),
   emptyState: document.getElementById('emptyState'),
@@ -115,7 +117,6 @@ const els = {
   fsBackBtn: document.getElementById('fsBackBtn'),
 
   // Settings / Install / Backup
-  cloudQuickBtn: document.getElementById('cloudQuickBtn'),
   installPromptBtn: document.getElementById('installPromptBtn'),
   settingsBtn: document.getElementById('settingsBtn'),
   settingsModal: document.getElementById('settingsModal'),
@@ -153,19 +154,111 @@ function getLetterGroup(name) {
   return /^[A-Z]$/.test(first) ? first : '#';
 }
 
+const HASHTAG_RE = /(?:^|[\s,;(])(#[A-Za-z0-9_-]+)/g;
+
+function extractHashtags(notes) {
+  if (!notes) return [];
+  const tags = [];
+  let match;
+  HASHTAG_RE.lastIndex = 0;
+  while ((match = HASHTAG_RE.exec(notes)) !== null) {
+    tags.push(match[1]);
+  }
+  return tags;
+}
+
+function getAllHashtags(cards) {
+  const tagMap = new Map();
+  for (const card of cards) {
+    for (const tag of extractHashtags(card.notes)) {
+      const key = tag.toLowerCase();
+      if (!tagMap.has(key)) {
+        tagMap.set(key, tag);
+      }
+    }
+  }
+
+  for (const activeKey of Array.from(state.activeHashtags)) {
+    if (!tagMap.has(activeKey)) {
+      state.activeHashtags.delete(activeKey);
+    }
+  }
+
+  return Array.from(tagMap.entries())
+    .map(([key, label]) => ({ key, label }))
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
+}
+
+function renderHashtagBar(allTags) {
+  els.hashtagFilterBar.innerHTML = '';
+  if (allTags.length === 0) {
+    els.hashtagFilterBar.classList.add('hidden');
+    return;
+  }
+
+  els.hashtagFilterBar.classList.remove('hidden');
+
+  if (state.activeHashtags.size > 0) {
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'tag-pill tag-pill-clear';
+    clearBtn.textContent = 'All';
+    clearBtn.addEventListener('click', () => {
+      state.activeHashtags.clear();
+      renderLibrary();
+    });
+    els.hashtagFilterBar.appendChild(clearBtn);
+  }
+
+  for (const tag of allTags) {
+    const isActive = state.activeHashtags.has(tag.key);
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = `tag-pill${isActive ? ' active' : ''}`;
+    pill.textContent = tag.label;
+    pill.setAttribute('aria-pressed', String(isActive));
+    pill.addEventListener('click', () => {
+      if (state.activeHashtags.has(tag.key)) {
+        state.activeHashtags.delete(tag.key);
+      } else {
+        state.activeHashtags.add(tag.key);
+      }
+      renderLibrary();
+    });
+    els.hashtagFilterBar.appendChild(pill);
+  }
+}
+
 function getFilteredCards() {
   const q = state.searchQuery.trim().toLowerCase();
-  if (!q) return state.cards;
-  return state.cards.filter(
-    (card) =>
-      (card.name || '').toLowerCase().includes(q) ||
-      (card.notes || '').toLowerCase().includes(q)
-  );
+  const hasTagFilter = state.activeHashtags.size > 0;
+  if (!q && !hasTagFilter) return state.cards;
+
+  return state.cards.filter((card) => {
+    if (q) {
+      const matchesText =
+        (card.name || '').toLowerCase().includes(q) ||
+        (card.notes || '').toLowerCase().includes(q);
+      if (!matchesText) return false;
+    }
+
+    if (hasTagFilter) {
+      const cardTagKeys = new Set(extractHashtags(card.notes).map((t) => t.toLowerCase()));
+      for (const activeKey of state.activeHashtags) {
+        if (!cardTagKeys.has(activeKey)) return false;
+      }
+    }
+
+    return true;
+  });
 }
 
 function renderLibrary() {
   const total = state.cards.length;
   els.cardCountSubtitle.textContent = `${total} ${total === 1 ? 'card' : 'cards'} · A–Z`;
+
+  const allTags = getAllHashtags(state.cards);
+  renderHashtagBar(allTags);
 
   const filtered = getFilteredCards();
   els.cardsContainer.innerHTML = '';
@@ -174,9 +267,11 @@ function renderLibrary() {
   if (filtered.length === 0) {
     els.azJumpBar.classList.add('hidden');
     els.emptyState.classList.remove('hidden');
-    if (state.searchQuery.trim()) {
+    if (state.searchQuery.trim() || state.activeHashtags.size > 0) {
       els.emptyTitle.textContent = 'No matching cards';
-      els.emptyDesc.textContent = `No cards or notes matched "${state.searchQuery.trim()}".`;
+      els.emptyDesc.textContent = state.searchQuery.trim()
+        ? `No cards or notes matched "${state.searchQuery.trim()}".`
+        : 'No cards matched all selected hashtags.';
       els.emptyAddBtn.classList.add('hidden');
       els.emptyRestoreBtn.classList.add('hidden');
     } else {
@@ -910,7 +1005,6 @@ function bindEvents() {
   });
 
   // Settings / Install / Backup
-  els.cloudQuickBtn.addEventListener('click', openSettingsModal);
   els.settingsBtn.addEventListener('click', openSettingsModal);
 
   els.settingsCloseBtn.addEventListener('click', () => {

@@ -192,6 +192,48 @@ textarea {
   cursor: pointer;
 }
 
+/* Hashtag Filter Bar */
+.hashtag-filter-bar {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 10px 0 2px;
+  scrollbar-width: none;
+}
+
+.hashtag-filter-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.tag-pill {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.tag-pill:active {
+  transform: scale(0.96);
+}
+
+.tag-pill.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.tag-pill-clear {
+  background: var(--surface-elevated);
+  color: var(--text);
+}
+
 /* Library Main */
 .library-main {
   flex: 1;
