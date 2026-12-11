@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=5.0"
+    />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="CardVault" />
+    <title>CardVault — Membership Cards</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <!-- Top Header -->
+      <header class="top-bar">
+        <div class="top-bar-row">
+          <div class="brand">
+            <span class="brand-logo" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                <rect x="2" y="5" width="20" height="14" rx="3" stroke="currentColor" stroke-width="2" />
+                <rect x="5" y="9" width="5" height="3.5" rx="0.75" fill="currentColor" opacity="0.85" />
+                <line x1="5" y1="15.5" x2="14" y2="15.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+            </span>
+            <div>
+              <h1 class="brand-title">My Cards</h1>
+              <p id="cardCountSubtitle" class="brand-subtitle">0 cards · A–Z</p>
+            </div>
+          </div>
+
+          <div class="top-actions">
+            <button
+              id="installPromptBtn"
+              class="icon-btn hidden"
+              type="button"
+              aria-label="Install app"
+              title="Install App"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3v12" />
+                <path d="m7 11 5 5 5-5" />
+                <path d="M5 20h14" />
+              </svg>
+            </button>
+            <button
+              id="settingsBtn"
+              class="icon-btn"
+              type="button"
+              aria-label="Backup and app info"
+              title="Backup & Info"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="1" />
+                <circle cx="12" cy="5" r="1" />
+                <circle cx="12" cy="19" r="1" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="search-wrap">
+          <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input
+            id="searchInput"
+            class="search-input"
+            type="search"
+            placeholder="Search cards or notes..."
+            autocomplete="off"
+          />
+          <button id="clearSearchBtn" class="clear-search hidden" type="button" aria-label="Clear search">×</button>
+        </div>
+      </header>
+
+      <!-- Main A-Z Library -->
+      <main id="libraryMain" class="library-main">
+        <div id="azJumpBar" class="az-jump-bar hidden" aria-label="Jump to letter"></div>
+        <div id="cardsContainer" class="cards-container"></div>
+
+        <section id="emptyState" class="empty-state hidden">
+          <div class="empty-illustration" aria-hidden="true">
+            <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+              <rect x="8" y="16" width="48" height="32" rx="6" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5" />
+              <rect x="14" y="24" width="12" height="8" rx="2" fill="#38bdf8" opacity="0.6" />
+              <line x1="14" y1="39" x2="36" y2="39" stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round" />
+              <circle cx="48" cy="44" r="11" fill="#38bdf8" />
+              <path d="M48 39v10M43 44h10" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round" />
+            </svg>
+          </div>
+          <h2 id="emptyTitle">No membership cards yet</h2>
+          <p id="emptyDesc">
+            Tap the <strong>+</strong> button below to take a photo of the front and back of your first card.
+          </p>
+          <button id="emptyAddBtn" class="btn btn-primary" type="button">
+            + Add Your First Card
+          </button>
+        </section>
+      </main>
+
+      <!-- Floating Plus Button -->
+      <button
+        id="addCardFab"
+        class="fab"
+        type="button"
+        aria-label="Add new membership card"
+        title="Add New Card"
+      >
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Guided Add / Edit Card Flow Modal -->
+    <div id="captureModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="captureTitle">
+      <div class="modal-sheet capture-sheet">
+        <header class="modal-header">
+          <button id="captureCloseBtn" class="text-btn" type="button">Cancel</button>
+          <div class="modal-title-group">
+            <span id="captureStepBadge" class="step-badge">Step 1 of 3</span>
+            <h2 id="captureTitle" class="modal-title">Front of Card</h2>
+          </div>
+          <button id="captureSkipBackBtn" class="text-btn hidden" type="button">Skip</button>
+        </header>
+
+        <!-- Step 1 & 2: Camera Capture / Preview -->
+        <div id="cameraStage" class="camera-stage">
+          <p id="cameraPrompt" class="camera-prompt">
+            Point your camera at the <strong>FRONT</strong> of your membership card.
+          </p>
+
+          <!-- Live Viewfinder -->
+          <div id="viewfinderWrap" class="viewfinder-wrap">
+            <video id="cameraVideo" class="camera-video" playsinline muted autoplay></video>
+            <div class="viewfinder-overlay">
+              <div id="cardGuideFrame" class="card-guide-frame">
+                <span class="guide-corner tl"></span>
+                <span class="guide-corner tr"></span>
+                <span class="guide-corner bl"></span>
+                <span class="guide-corner br"></span>
+                <span id="guideLabel" class="guide-label">ALIGN FRONT OF CARD</span>
+              </div>
+            </div>
+
+            <!-- Camera unavailable / permission fallback -->
+            <div id="cameraFallbackBox" class="camera-fallback hidden">
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                <circle cx="12" cy="13" r="3" />
+              </svg>
+              <p id="cameraFallbackMsg">Use your phone's camera to snap the card photo.</p>
+              <button id="fallbackNativeCamBtn" class="btn btn-primary" type="button">
+                Open Phone Camera
+              </button>
+            </div>
+          </div>
+
+          <!-- Captured Photo Preview -->
+          <div id="previewWrap" class="preview-wrap hidden">
+            <div class="preview-card-box">
+              <img id="capturedPreviewImg" class="captured-preview-img" alt="Captured card side preview" />
+            </div>
+            <div class="preview-actions-row">
+              <button id="rotatePreviewBtn" class="btn btn-secondary" type="button">
+                ↻ Rotate 90°
+              </button>
+              <button id="retakeBtn" class="btn btn-secondary" type="button">
+                Retake
+              </button>
+            </div>
+            <button id="confirmSideBtn" class="btn btn-primary btn-block" type="button">
+              Use Front Photo →
+            </button>
+          </div>
+
+          <!-- Camera Controls (shown when viewfinder is active) -->
+          <div id="cameraControls" class="camera-controls">
+            <button id="nativeCameraBtn" class="secondary-cam-btn" type="button" title="Use phone's built-in camera app">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                <circle cx="12" cy="13" r="3" />
+              </svg>
+              <span>Phone Cam</span>
+            </button>
+
+            <button id="shutterBtn" class="shutter-btn" type="button" aria-label="Take photo">
+              <span class="shutter-inner"></span>
+            </button>
+
+            <div class="right-cam-tools">
+              <button id="torchBtn" class="secondary-cam-btn hidden" type="button" aria-label="Toggle flash">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                </svg>
+                <span>Flash</span>
+              </button>
+              <button id="galleryBtn" class="secondary-cam-btn" type="button" title="Choose existing photo">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                  <circle cx="9" cy="9" r="2" />
+                  <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                </svg>
+                <span>Gallery</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Hidden native camera & gallery file inputs -->
+          <input
+            id="nativeCameraInput"
+            type="file"
+            accept="image/*"
+            capture="environment"
+            class="sr-only"
+          />
+          <input
+            id="galleryInput"
+            type="file"
+            accept="image/*"
+            class="sr-only"
+          />
+        </div>
+
+        <!-- Step 3: Name & Notes Form -->
+        <form id="detailsStage" class="details-stage hidden" novalidate>
+          <div class="dual-thumb-row">
+            <button id="editFrontThumbBtn" class="side-thumb-card" type="button">
+              <img id="summaryFrontImg" alt="Card front thumbnail" />
+              <span class="side-thumb-label">Front · Tap to retake</span>
+            </button>
+            <button id="editBackThumbBtn" class="side-thumb-card" type="button">
+              <img id="summaryBackImg" class="hidden" alt="Card back thumbnail" />
+              <div id="summaryBackPlaceholder" class="side-thumb-placeholder">
+                <span>+ Add Back</span>
+              </div>
+              <span class="side-thumb-label">Back · Tap to retake</span>
+            </button>
+          </div>
+
+          <div class="form-field">
+            <label for="cardNameInput">Card Name <span class="req">*</span></label>
+            <input
+              id="cardNameInput"
+              type="text"
+              placeholder="e.g., Costco, Planet Fitness, Public Library"
+              maxlength="80"
+              required
+            />
+            <p id="cardNameError" class="field-error hidden">Please enter a card name.</p>
+          </div>
+
+          <div class="form-field">
+            <label for="cardNotesInput">Notes <span class="opt">(optional)</span></label>
+            <textarea
+              id="cardNotesInput"
+              rows="4"
+              placeholder="Member ID, PIN, renewal date, website, or any misc text..."
+              maxlength="1000"
+            ></textarea>
+          </div>
+
+          <div class="form-footer">
+            <button id="saveCardBtn" class="btn btn-primary btn-block" type="submit">
+              Save to Library
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Card Detail Viewer Modal -->
+    <div id="detailModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="detailCardName">
+      <div class="modal-sheet detail-sheet">
+        <header class="modal-header">
+          <button id="detailBackBtn" class="text-btn" type="button">← Library</button>
+          <h2 id="detailCardName" class="modal-title truncate">Card Name</h2>
+          <button id="detailEditBtn" class="text-btn" type="button">Edit</button>
+        </header>
+
+        <div class="detail-body">
+          <div class="side-tabs" role="tablist">
+            <button id="tabFrontBtn" class="side-tab active" type="button" role="tab" aria-selected="true">
+              Front
+            </button>
+            <button id="tabBackBtn" class="side-tab" type="button" role="tab" aria-selected="false">
+              Back
+            </button>
+          </div>
+
+          <div id="detailCardViewport" class="detail-card-viewport">
+            <img id="detailCardImg" class="detail-card-img" alt="Membership card" />
+            <div id="detailNoBackState" class="detail-no-back hidden">
+              <p>No back photo saved for this card.</p>
+              <button id="detailAddBackBtn" class="btn btn-secondary" type="button">
+                + Take Back Photo
+              </button>
+            </div>
+          </div>
+
+          <div class="detail-quick-actions">
+            <button id="fullscreenScanBtn" class="btn btn-secondary" type="button">
+              ⤢ Fullscreen / Scan Mode
+            </button>
+          </div>
+
+          <section class="notes-panel">
+            <h3>Notes</h3>
+            <p id="detailNotesText" class="notes-text"></p>
+          </section>
+
+          <div class="danger-zone">
+            <button id="detailDeleteBtn" class="btn btn-danger-outline btn-block" type="button">
+              Delete Card
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- High-Contrast Fullscreen Barcode / Scan View -->
+    <div id="fullscreenViewer" class="fullscreen-viewer hidden" role="dialog" aria-modal="true" aria-label="Fullscreen card view">
+      <button id="closeFullscreenBtn" class="fullscreen-close" type="button">Done</button>
+      <p class="fullscreen-hint">Tip: Raise screen brightness if scanning a barcode</p>
+      <img id="fullscreenImg" class="fullscreen-img" alt="Fullscreen card" />
+      <div class="fullscreen-side-switch">
+        <button id="fsFrontBtn" class="btn btn-secondary" type="button">Front</button>
+        <button id="fsBackBtn" class="btn btn-secondary" type="button">Back</button>
+      </div>
+    </div>
+
+    <!-- Settings / Backup / Install Modal -->
+    <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-sheet settings-sheet">
+        <header class="modal-header">
+          <button id="settingsCloseBtn" class="text-btn" type="button">Done</button>
+          <h2 id="settingsTitle" class="modal-title">Backup & Install</h2>
+          <span class="spacer"></span>
+        </header>
+
+        <div class="settings-body">
+          <section class="settings-card">
+            <h3>Add to Phone Home Screen</h3>
+            <p class="muted">
+              CardVault runs offline on your phone and saves cards locally on your device.
+            </p>
+            <div id="iosInstallHint" class="install-hint">
+              <strong>iPhone / iPad (Safari):</strong> Tap the <strong>Share</strong> icon, then choose <strong>Add to Home Screen</strong>.
+            </div>
+            <div class="install-hint">
+              <strong>Android (Chrome):</strong> Tap the browser menu (⋮) and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.
+            </div>
+            <button id="settingsInstallBtn" class="btn btn-primary btn-block hidden" type="button">
+              Install CardVault App
+            </button>
+          </section>
+
+          <section class="settings-card">
+            <h3>Backup & Restore</h3>
+            <p class="muted">
+              Export all cards (photos + notes) as a single JSON file to transfer to another device.
+            </p>
+            <div class="settings-actions">
+              <button id="exportBackupBtn" class="btn btn-secondary btn-block" type="button">
+                Export Backup (.json)
+              </button>
+              <button id="importBackupBtn" class="btn btn-secondary btn-block" type="button">
+                Import Backup (.json)
+              </button>
+              <input id="importBackupInput" type="file" accept="application/json,.json" class="sr-only" />
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>

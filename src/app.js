@@ -1,0 +1,828 @@
+import {
+  deleteCard,
+  getAllCards,
+  importCards,
+  saveCard
+} from './db.js';
+import {
+  captureFrameFromVideo,
+  processImageFile,
+  rotateDataUrl90,
+  setTorchEnabled,
+  startCameraStream,
+  stopCameraStream,
+  supportsLiveCamera
+} from './camera.js';
+
+const state = {
+  cards: [],
+  searchQuery: '',
+  highlightedCardId: null,
+  selectedCardId: null,
+  detailSide: 'front',
+  deferredInstallPrompt: null,
+
+  // Capture / Edit draft state
+  draft: null,
+  stream: null,
+  videoTrack: null,
+  torchOn: false
+};
+
+const els = {
+  cardCountSubtitle: document.getElementById('cardCountSubtitle'),
+  searchInput: document.getElementById('searchInput'),
+  clearSearchBtn: document.getElementById('clearSearchBtn'),
+  azJumpBar: document.getElementById('azJumpBar'),
+  cardsContainer: document.getElementById('cardsContainer'),
+  emptyState: document.getElementById('emptyState'),
+  emptyTitle: document.getElementById('emptyTitle'),
+  emptyDesc: document.getElementById('emptyDesc'),
+  emptyAddBtn: document.getElementById('emptyAddBtn'),
+  addCardFab: document.getElementById('addCardFab'),
+
+  // Capture modal
+  captureModal: document.getElementById('captureModal'),
+  captureCloseBtn: document.getElementById('captureCloseBtn'),
+  captureStepBadge: document.getElementById('captureStepBadge'),
+  captureTitle: document.getElementById('captureTitle'),
+  captureSkipBackBtn: document.getElementById('captureSkipBackBtn'),
+  cameraStage: document.getElementById('cameraStage'),
+  cameraPrompt: document.getElementById('cameraPrompt'),
+  viewfinderWrap: document.getElementById('viewfinderWrap'),
+  cameraVideo: document.getElementById('cameraVideo'),
+  cardGuideFrame: document.getElementById('cardGuideFrame'),
+  guideLabel: document.getElementById('guideLabel'),
+  cameraFallbackBox: document.getElementById('cameraFallbackBox'),
+  cameraFallbackMsg: document.getElementById('cameraFallbackMsg'),
+  fallbackNativeCamBtn: document.getElementById('fallbackNativeCamBtn'),
+  previewWrap: document.getElementById('previewWrap'),
+  capturedPreviewImg: document.getElementById('capturedPreviewImg'),
+  rotatePreviewBtn: document.getElementById('rotatePreviewBtn'),
+  retakeBtn: document.getElementById('retakeBtn'),
+  confirmSideBtn: document.getElementById('confirmSideBtn'),
+  cameraControls: document.getElementById('cameraControls'),
+  nativeCameraBtn: document.getElementById('nativeCameraBtn'),
+  shutterBtn: document.getElementById('shutterBtn'),
+  torchBtn: document.getElementById('torchBtn'),
+  galleryBtn: document.getElementById('galleryBtn'),
+  nativeCameraInput: document.getElementById('nativeCameraInput'),
+  galleryInput: document.getElementById('galleryInput'),
+
+  // Details form
+  detailsStage: document.getElementById('detailsStage'),
+  editFrontThumbBtn: document.getElementById('editFrontThumbBtn'),
+  editBackThumbBtn: document.getElementById('editBackThumbBtn'),
+  summaryFrontImg: document.getElementById('summaryFrontImg'),
+  summaryBackImg: document.getElementById('summaryBackImg'),
+  summaryBackPlaceholder: document.getElementById('summaryBackPlaceholder'),
+  cardNameInput: document.getElementById('cardNameInput'),
+  cardNameError: document.getElementById('cardNameError'),
+  cardNotesInput: document.getElementById('cardNotesInput'),
+  saveCardBtn: document.getElementById('saveCardBtn'),
+
+  // Detail modal
+  detailModal: document.getElementById('detailModal'),
+  detailBackBtn: document.getElementById('detailBackBtn'),
+  detailCardName: document.getElementById('detailCardName'),
+  detailEditBtn: document.getElementById('detailEditBtn'),
+  tabFrontBtn: document.getElementById('tabFrontBtn'),
+  tabBackBtn: document.getElementById('tabBackBtn'),
+  detailCardViewport: document.getElementById('detailCardViewport'),
+  detailCardImg: document.getElementById('detailCardImg'),
+  detailNoBackState: document.getElementById('detailNoBackState'),
+  detailAddBackBtn: document.getElementById('detailAddBackBtn'),
+  fullscreenScanBtn: document.getElementById('fullscreenScanBtn'),
+  detailNotesText: document.getElementById('detailNotesText'),
+  detailDeleteBtn: document.getElementById('detailDeleteBtn'),
+
+  // Fullscreen viewer
+  fullscreenViewer: document.getElementById('fullscreenViewer'),
+  closeFullscreenBtn: document.getElementById('closeFullscreenBtn'),
+  fullscreenImg: document.getElementById('fullscreenImg'),
+  fsFrontBtn: document.getElementById('fsFrontBtn'),
+  fsBackBtn: document.getElementById('fsBackBtn'),
+
+  // Settings / Install / Backup
+  installPromptBtn: document.getElementById('installPromptBtn'),
+  settingsBtn: document.getElementById('settingsBtn'),
+  settingsModal: document.getElementById('settingsModal'),
+  settingsCloseBtn: document.getElementById('settingsCloseBtn'),
+  settingsInstallBtn: document.getElementById('settingsInstallBtn'),
+  exportBackupBtn: document.getElementById('exportBackupBtn'),
+  importBackupBtn: document.getElementById('importBackupBtn'),
+  importBackupInput: document.getElementById('importBackupInput'),
+
+  toast: document.getElementById('toast')
+};
+
+let toastTimer = null;
+
+function showToast(message) {
+  els.toast.textContent = message;
+  els.toast.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    els.toast.classList.add('hidden');
+  }, 2600);
+}
+
+function getLetterGroup(name) {
+  const first = (name || '').trim().charAt(0).toUpperCase();
+  return /^[A-Z]$/.test(first) ? first : '#';
+}
+
+function getFilteredCards() {
+  const q = state.searchQuery.trim().toLowerCase();
+  if (!q) return state.cards;
+  return state.cards.filter(
+    (card) =>
+      (card.name || '').toLowerCase().includes(q) ||
+      (card.notes || '').toLowerCase().includes(q)
+  );
+}
+
+function renderLibrary() {
+  const total = state.cards.length;
+  els.cardCountSubtitle.textContent = `${total} ${total === 1 ? 'card' : 'cards'} · A–Z`;
+
+  const filtered = getFilteredCards();
+  els.cardsContainer.innerHTML = '';
+  els.azJumpBar.innerHTML = '';
+
+  if (filtered.length === 0) {
+    els.azJumpBar.classList.add('hidden');
+    els.emptyState.classList.remove('hidden');
+    if (state.searchQuery.trim()) {
+      els.emptyTitle.textContent = 'No matching cards';
+      els.emptyDesc.textContent = `No cards or notes matched "${state.searchQuery.trim()}".`;
+      els.emptyAddBtn.classList.add('hidden');
+    } else {
+      els.emptyTitle.textContent = 'No membership cards yet';
+      els.emptyDesc.innerHTML =
+        'Tap the <strong>+</strong> button below to take a photo of the front and back of your first card.';
+      els.emptyAddBtn.classList.remove('hidden');
+    }
+    return;
+  }
+
+  els.emptyState.classList.add('hidden');
+
+  const groups = new Map();
+  for (const card of filtered) {
+    const letter = getLetterGroup(card.name);
+    if (!groups.has(letter)) groups.set(letter, []);
+    groups.get(letter).push(card);
+  }
+
+  const letters = Array.from(groups.keys());
+  if (letters.length > 1) {
+    els.azJumpBar.classList.remove('hidden');
+    for (const letter of letters) {
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'az-pill';
+      pill.textContent = letter;
+      pill.addEventListener('click', () => {
+        const target = document.getElementById(`az-group-${letter}`);
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+      els.azJumpBar.appendChild(pill);
+    }
+  } else {
+    els.azJumpBar.classList.add('hidden');
+  }
+
+  for (const [letter, groupCards] of groups.entries()) {
+    const section = document.createElement('section');
+    section.className = 'az-section';
+    section.id = `az-group-${letter}`;
+
+    const header = document.createElement('h2');
+    header.className = 'az-section-header';
+    header.textContent = letter;
+    section.appendChild(header);
+
+    const grid = document.createElement('div');
+    grid.className = 'cards-grid';
+
+    for (const card of groupCards) {
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'card-tile';
+      tile.dataset.cardId = card.id;
+      if (state.highlightedCardId === card.id) {
+        tile.classList.add('highlight-new');
+      }
+
+      const thumbFrame = document.createElement('div');
+      thumbFrame.className = 'card-thumb-frame';
+
+      const img = document.createElement('img');
+      img.src = card.frontThumb || card.frontImage;
+      img.alt = `${card.name} card front`;
+      img.loading = 'lazy';
+      thumbFrame.appendChild(img);
+
+      const badges = document.createElement('div');
+      badges.className = 'card-badges';
+      if (card.backImage) {
+        const backBadge = document.createElement('span');
+        backBadge.className = 'mini-badge';
+        backBadge.textContent = 'Front + Back';
+        badges.appendChild(backBadge);
+      }
+      if (card.notes) {
+        const noteBadge = document.createElement('span');
+        noteBadge.className = 'mini-badge';
+        noteBadge.textContent = 'Note';
+        badges.appendChild(noteBadge);
+      }
+      if (badges.childElementCount > 0) {
+        thumbFrame.appendChild(badges);
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'card-tile-meta';
+
+      const nameEl = document.createElement('p');
+      nameEl.className = 'card-tile-name';
+      nameEl.textContent = card.name;
+      meta.appendChild(nameEl);
+
+      if (card.notes) {
+        const notePreview = document.createElement('p');
+        notePreview.className = 'card-tile-note';
+        notePreview.textContent = card.notes;
+        meta.appendChild(notePreview);
+      }
+
+      tile.appendChild(thumbFrame);
+      tile.appendChild(meta);
+      tile.addEventListener('click', () => openDetailModal(card.id));
+      grid.appendChild(tile);
+    }
+
+    section.appendChild(grid);
+    els.cardsContainer.appendChild(section);
+  }
+}
+
+async function refreshLibrary(highlightId = null) {
+  state.cards = await getAllCards();
+  state.highlightedCardId = highlightId;
+  renderLibrary();
+
+  if (highlightId) {
+    const targetTile = els.cardsContainer.querySelector(`[data-card-id="${CSS.escape(highlightId)}"]`);
+    if (targetTile) {
+      targetTile.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    setTimeout(() => {
+      state.highlightedCardId = null;
+      const el = els.cardsContainer.querySelector('.card-tile.highlight-new');
+      if (el) el.classList.remove('highlight-new');
+    }, 2400);
+  }
+}
+
+/* ============================================================================
+ * Guided Add / Edit Card Flow
+ * ========================================================================== */
+
+function releaseCamera() {
+  if (state.stream) {
+    stopCameraStream(state.stream);
+    state.stream = null;
+    state.videoTrack = null;
+  }
+  state.torchOn = false;
+  els.torchBtn.classList.remove('active');
+  els.torchBtn.classList.add('hidden');
+  els.cameraVideo.srcObject = null;
+}
+
+async function activateLiveCamera() {
+  releaseCamera();
+  els.cameraFallbackBox.classList.add('hidden');
+
+  if (!supportsLiveCamera()) {
+    els.cameraFallbackMsg.textContent =
+      'Live preview needs HTTPS or localhost. Tap below to use your phone camera directly.';
+    els.cameraFallbackBox.classList.remove('hidden');
+    els.shutterBtn.disabled = true;
+    return;
+  }
+
+  try {
+    const { stream, track, hasTorch } = await startCameraStream(els.cameraVideo, 'environment');
+    state.stream = stream;
+    state.videoTrack = track;
+    els.shutterBtn.disabled = false;
+    if (hasTorch) {
+      els.torchBtn.classList.remove('hidden');
+    }
+  } catch {
+    els.cameraFallbackMsg.textContent =
+      'Camera preview was blocked or unavailable. You can still use your phone camera or photo library.';
+    els.cameraFallbackBox.classList.remove('hidden');
+    els.shutterBtn.disabled = true;
+  }
+}
+
+function startNewCardFlow() {
+  state.draft = {
+    id: null,
+    createdAt: null,
+    name: '',
+    notes: '',
+    frontImage: '',
+    frontThumb: '',
+    backImage: '',
+    backThumb: '',
+    step: 'front', // 'front' | 'back' | 'details'
+    pendingPair: null,
+    returnToDetailsAfterCapture: false
+  };
+  openCaptureModal();
+}
+
+function startEditCardFlow(card, initialStep = 'details') {
+  state.draft = {
+    id: card.id,
+    createdAt: card.createdAt,
+    name: card.name,
+    notes: card.notes || '',
+    frontImage: card.frontImage,
+    frontThumb: card.frontThumb,
+    backImage: card.backImage || '',
+    backThumb: card.backThumb || '',
+    step: initialStep,
+    pendingPair: null,
+    returnToDetailsAfterCapture: initialStep !== 'details'
+  };
+  closeDetailModal();
+  openCaptureModal();
+}
+
+function openCaptureModal() {
+  els.captureModal.classList.remove('hidden');
+  renderCaptureStep();
+}
+
+function closeCaptureModal() {
+  releaseCamera();
+  state.draft = null;
+  els.captureModal.classList.add('hidden');
+}
+
+function renderCaptureStep() {
+  const draft = state.draft;
+  if (!draft) return;
+
+  if (draft.step === 'front' || draft.step === 'back') {
+    const isFront = draft.step === 'front';
+    els.cameraStage.classList.remove('hidden');
+    els.detailsStage.classList.add('hidden');
+
+    els.captureStepBadge.textContent = isFront ? 'Step 1 of 3' : 'Step 2 of 3';
+    els.captureTitle.textContent = isFront ? 'Front of Card' : 'Back of Card';
+    els.captureSkipBackBtn.classList.toggle('hidden', isFront);
+    els.cameraPrompt.innerHTML = isFront
+      ? 'Take a photo of the <strong>FRONT</strong> of your membership card.'
+      : 'Now take a photo of the <strong>BACK</strong> of your membership card.';
+    els.guideLabel.textContent = isFront ? 'ALIGN FRONT OF CARD' : 'ALIGN BACK OF CARD';
+    els.confirmSideBtn.textContent = isFront
+      ? draft.returnToDetailsAfterCapture
+        ? 'Use Front Photo →'
+        : 'Next: Back of Card →'
+      : 'Next: Name & Notes →';
+
+    if (draft.pendingPair) {
+      releaseCamera();
+      els.viewfinderWrap.classList.add('hidden');
+      els.cameraControls.classList.add('hidden');
+      els.previewWrap.classList.remove('hidden');
+      els.capturedPreviewImg.src = draft.pendingPair.fullImage;
+    } else {
+      els.previewWrap.classList.add('hidden');
+      els.viewfinderWrap.classList.remove('hidden');
+      els.cameraControls.classList.remove('hidden');
+      activateLiveCamera();
+    }
+    return;
+  }
+
+  // Step 3: Name & Notes
+  releaseCamera();
+  els.cameraStage.classList.add('hidden');
+  els.detailsStage.classList.remove('hidden');
+  els.captureSkipBackBtn.classList.add('hidden');
+  els.captureStepBadge.textContent = draft.id ? 'Edit Card' : 'Step 3 of 3';
+  els.captureTitle.textContent = draft.id ? 'Edit Card Details' : 'Card Name & Notes';
+
+  els.summaryFrontImg.src = draft.frontThumb || draft.frontImage;
+  if (draft.backImage) {
+    els.summaryBackImg.src = draft.backThumb || draft.backImage;
+    els.summaryBackImg.classList.remove('hidden');
+    els.summaryBackPlaceholder.classList.add('hidden');
+  } else {
+    els.summaryBackImg.classList.add('hidden');
+    els.summaryBackPlaceholder.classList.remove('hidden');
+  }
+
+  els.cardNameInput.value = draft.name;
+  els.cardNotesInput.value = draft.notes;
+  els.cardNameError.classList.add('hidden');
+  els.saveCardBtn.textContent = draft.id ? 'Save Changes' : 'Save to Library';
+
+  setTimeout(() => {
+    els.cardNameInput.focus();
+  }, 80);
+}
+
+function handleCapturedPair(pair) {
+  if (!state.draft) return;
+  state.draft.pendingPair = pair;
+  renderCaptureStep();
+}
+
+async function handleFileSelection(file) {
+  if (!file) return;
+  try {
+    const pair = await processImageFile(file);
+    handleCapturedPair(pair);
+  } catch (err) {
+    showToast(err.message || 'Could not load image.');
+  }
+}
+
+function confirmCurrentSide() {
+  const draft = state.draft;
+  if (!draft || !draft.pendingPair) return;
+
+  if (draft.step === 'front') {
+    draft.frontImage = draft.pendingPair.fullImage;
+    draft.frontThumb = draft.pendingPair.thumbImage;
+    draft.pendingPair = null;
+    if (draft.returnToDetailsAfterCapture) {
+      draft.returnToDetailsAfterCapture = false;
+      draft.step = 'details';
+    } else {
+      draft.step = 'back';
+    }
+  } else if (draft.step === 'back') {
+    draft.backImage = draft.pendingPair.fullImage;
+    draft.backThumb = draft.pendingPair.thumbImage;
+    draft.pendingPair = null;
+    draft.returnToDetailsAfterCapture = false;
+    draft.step = 'details';
+  }
+  renderCaptureStep();
+}
+
+/* ============================================================================
+ * Card Detail & Fullscreen Scan Viewer
+ * ========================================================================== */
+
+function getSelectedCard() {
+  return state.cards.find((c) => c.id === state.selectedCardId) || null;
+}
+
+function renderDetailModal() {
+  const card = getSelectedCard();
+  if (!card) {
+    closeDetailModal();
+    return;
+  }
+
+  els.detailCardName.textContent = card.name;
+  const isFront = state.detailSide === 'front';
+  els.tabFrontBtn.classList.toggle('active', isFront);
+  els.tabFrontBtn.setAttribute('aria-selected', String(isFront));
+  els.tabBackBtn.classList.toggle('active', !isFront);
+  els.tabBackBtn.setAttribute('aria-selected', String(!isFront));
+
+  const imgSrc = isFront ? card.frontImage : card.backImage;
+  if (imgSrc) {
+    els.detailCardImg.src = imgSrc;
+    els.detailCardImg.classList.remove('hidden');
+    els.detailNoBackState.classList.add('hidden');
+    els.fullscreenScanBtn.disabled = false;
+  } else {
+    els.detailCardImg.classList.add('hidden');
+    els.detailNoBackState.classList.remove('hidden');
+    els.fullscreenScanBtn.disabled = true;
+  }
+
+  if (card.notes) {
+    els.detailNotesText.textContent = card.notes;
+    els.detailNotesText.classList.remove('empty');
+  } else {
+    els.detailNotesText.textContent = 'No notes added.';
+    els.detailNotesText.classList.add('empty');
+  }
+}
+
+function openDetailModal(cardId) {
+  state.selectedCardId = cardId;
+  state.detailSide = 'front';
+  renderDetailModal();
+  els.detailModal.classList.remove('hidden');
+}
+
+function closeDetailModal() {
+  els.detailModal.classList.add('hidden');
+  state.selectedCardId = null;
+}
+
+function openFullscreenViewer() {
+  const card = getSelectedCard();
+  if (!card) return;
+  const imgSrc = state.detailSide === 'front' ? card.frontImage : card.backImage;
+  if (!imgSrc) return;
+
+  els.fullscreenImg.src = imgSrc;
+  els.fsFrontBtn.classList.toggle('active', state.detailSide === 'front');
+  els.fsBackBtn.classList.toggle('active', state.detailSide === 'back');
+  els.fsBackBtn.classList.toggle('hidden', !card.backImage);
+  els.fullscreenViewer.classList.remove('hidden');
+}
+
+function closeFullscreenViewer() {
+  els.fullscreenViewer.classList.add('hidden');
+}
+
+/* ============================================================================
+ * Backup Export / Import & PWA Install
+ * ========================================================================== */
+
+async function exportBackup() {
+  const cards = await getAllCards();
+  const payload = {
+    app: 'CardVault',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    cards
+  };
+  const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `cardvault-backup-${dateStamp}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast(`Exported ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}`);
+}
+
+async function handleImportFile(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const list = Array.isArray(parsed) ? parsed : parsed.cards;
+    const count = await importCards(list);
+    await refreshLibrary();
+    els.settingsModal.classList.add('hidden');
+    showToast(`Imported ${count} ${count === 1 ? 'card' : 'cards'}`);
+  } catch {
+    showToast('Could not import backup file.');
+  }
+}
+
+async function triggerInstallPrompt() {
+  if (!state.deferredInstallPrompt) return;
+  state.deferredInstallPrompt.prompt();
+  await state.deferredInstallPrompt.userChoice;
+  state.deferredInstallPrompt = null;
+  els.installPromptBtn.classList.add('hidden');
+  els.settingsInstallBtn.classList.add('hidden');
+}
+
+/* ============================================================================
+ * Event Listeners
+ * ========================================================================== */
+
+function bindEvents() {
+  els.searchInput.addEventListener('input', (e) => {
+    state.searchQuery = e.target.value;
+    els.clearSearchBtn.classList.toggle('hidden', !state.searchQuery);
+    renderLibrary();
+  });
+
+  els.clearSearchBtn.addEventListener('click', () => {
+    state.searchQuery = '';
+    els.searchInput.value = '';
+    els.clearSearchBtn.classList.add('hidden');
+    renderLibrary();
+  });
+
+  els.addCardFab.addEventListener('click', startNewCardFlow);
+  els.emptyAddBtn.addEventListener('click', startNewCardFlow);
+  els.captureCloseBtn.addEventListener('click', closeCaptureModal);
+
+  els.captureSkipBackBtn.addEventListener('click', () => {
+    if (!state.draft) return;
+    state.draft.pendingPair = null;
+    state.draft.step = 'details';
+    renderCaptureStep();
+  });
+
+  els.shutterBtn.addEventListener('click', () => {
+    try {
+      const pair = captureFrameFromVideo(els.cameraVideo, els.cardGuideFrame);
+      handleCapturedPair(pair);
+    } catch (err) {
+      showToast(err.message || 'Capture failed. Try Phone Cam.');
+    }
+  });
+
+  els.torchBtn.addEventListener('click', async () => {
+    state.torchOn = !state.torchOn;
+    const ok = await setTorchEnabled(state.videoTrack, state.torchOn);
+    if (!ok) state.torchOn = false;
+    els.torchBtn.classList.toggle('active', state.torchOn);
+  });
+
+  els.nativeCameraBtn.addEventListener('click', () => els.nativeCameraInput.click());
+  els.fallbackNativeCamBtn.addEventListener('click', () => els.nativeCameraInput.click());
+  els.galleryBtn.addEventListener('click', () => els.galleryInput.click());
+
+  els.nativeCameraInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    handleFileSelection(file);
+  });
+
+  els.galleryInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    handleFileSelection(file);
+  });
+
+  els.rotatePreviewBtn.addEventListener('click', async () => {
+    if (!state.draft || !state.draft.pendingPair) return;
+    const rotated = await rotateDataUrl90(state.draft.pendingPair.fullImage);
+    state.draft.pendingPair = rotated;
+    renderCaptureStep();
+  });
+
+  els.retakeBtn.addEventListener('click', () => {
+    if (!state.draft) return;
+    state.draft.pendingPair = null;
+    renderCaptureStep();
+  });
+
+  els.confirmSideBtn.addEventListener('click', confirmCurrentSide);
+
+  els.editFrontThumbBtn.addEventListener('click', () => {
+    if (!state.draft) return;
+    state.draft.name = els.cardNameInput.value;
+    state.draft.notes = els.cardNotesInput.value;
+    state.draft.pendingPair = null;
+    state.draft.returnToDetailsAfterCapture = true;
+    state.draft.step = 'front';
+    renderCaptureStep();
+  });
+
+  els.editBackThumbBtn.addEventListener('click', () => {
+    if (!state.draft) return;
+    state.draft.name = els.cardNameInput.value;
+    state.draft.notes = els.cardNotesInput.value;
+    state.draft.pendingPair = null;
+    state.draft.returnToDetailsAfterCapture = true;
+    state.draft.step = 'back';
+    renderCaptureStep();
+  });
+
+  els.cardNameInput.addEventListener('input', () => {
+    if (els.cardNameInput.value.trim()) {
+      els.cardNameError.classList.add('hidden');
+    }
+  });
+
+  els.detailsStage.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!state.draft) return;
+
+    const name = els.cardNameInput.value.trim();
+    if (!name) {
+      els.cardNameError.classList.remove('hidden');
+      els.cardNameInput.focus();
+      return;
+    }
+
+    const saved = await saveCard({
+      id: state.draft.id,
+      createdAt: state.draft.createdAt,
+      name,
+      notes: els.cardNotesInput.value,
+      frontImage: state.draft.frontImage,
+      frontThumb: state.draft.frontThumb,
+      backImage: state.draft.backImage,
+      backThumb: state.draft.backThumb
+    });
+
+    const wasEdit = Boolean(state.draft.id);
+    closeCaptureModal();
+    await refreshLibrary(saved.id);
+    showToast(wasEdit ? `Updated "${saved.name}"` : `Saved "${saved.name}"`);
+  });
+
+  // Detail modal events
+  els.detailBackBtn.addEventListener('click', closeDetailModal);
+
+  els.detailEditBtn.addEventListener('click', () => {
+    const card = getSelectedCard();
+    if (card) startEditCardFlow(card, 'details');
+  });
+
+  els.detailAddBackBtn.addEventListener('click', () => {
+    const card = getSelectedCard();
+    if (card) startEditCardFlow(card, 'back');
+  });
+
+  els.tabFrontBtn.addEventListener('click', () => {
+    state.detailSide = 'front';
+    renderDetailModal();
+  });
+
+  els.tabBackBtn.addEventListener('click', () => {
+    state.detailSide = 'back';
+    renderDetailModal();
+  });
+
+  els.detailCardViewport.addEventListener('click', () => {
+    const card = getSelectedCard();
+    if (!card || !card.backImage) return;
+    state.detailSide = state.detailSide === 'front' ? 'back' : 'front';
+    renderDetailModal();
+  });
+
+  els.fullscreenScanBtn.addEventListener('click', openFullscreenViewer);
+  els.closeFullscreenBtn.addEventListener('click', closeFullscreenViewer);
+
+  els.fsFrontBtn.addEventListener('click', () => {
+    state.detailSide = 'front';
+    renderDetailModal();
+    openFullscreenViewer();
+  });
+
+  els.fsBackBtn.addEventListener('click', () => {
+    state.detailSide = 'back';
+    renderDetailModal();
+    openFullscreenViewer();
+  });
+
+  els.detailDeleteBtn.addEventListener('click', async () => {
+    const card = getSelectedCard();
+    if (!card) return;
+    if (!window.confirm(`Delete "${card.name}" from your library?`)) return;
+
+    await deleteCard(card.id);
+    closeDetailModal();
+    await refreshLibrary();
+    showToast(`Deleted "${card.name}"`);
+  });
+
+  // Settings / Install / Backup
+  els.settingsBtn.addEventListener('click', () => {
+    els.settingsModal.classList.remove('hidden');
+  });
+
+  els.settingsCloseBtn.addEventListener('click', () => {
+    els.settingsModal.classList.add('hidden');
+  });
+
+  els.installPromptBtn.addEventListener('click', triggerInstallPrompt);
+  els.settingsInstallBtn.addEventListener('click', triggerInstallPrompt);
+  els.exportBackupBtn.addEventListener('click', exportBackup);
+  els.importBackupBtn.addEventListener('click', () => els.importBackupInput.click());
+  els.importBackupInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    handleImportFile(file);
+  });
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    state.deferredInstallPrompt = e;
+    els.installPromptBtn.classList.remove('hidden');
+    els.settingsInstallBtn.classList.remove('hidden');
+  });
+}
+
+async function init() {
+  bindEvents();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      // Service worker registration is optional in non-HTTPS dev contexts
+    });
+  }
+  await refreshLibrary();
+}
+
+init();
