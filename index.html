@@ -37,6 +37,17 @@
 
           <div class="top-actions">
             <button
+              id="cloudQuickBtn"
+              class="icon-btn"
+              type="button"
+              aria-label="Cloud backup and restore"
+              title="Cloud Backup & Restore"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+              </svg>
+            </button>
+            <button
               id="installPromptBtn"
               class="icon-btn hidden"
               type="button"
@@ -100,8 +111,11 @@
           <p id="emptyDesc">
             Tap the <strong>+</strong> button below to take a photo of the front and back of your first card.
           </p>
-          <button id="emptyAddBtn" class="btn btn-primary" type="button">
+          <button id="emptyAddBtn" class="btn btn-primary btn-block" type="button">
             + Add Your First Card
+          </button>
+          <button id="emptyRestoreBtn" class="btn btn-secondary btn-block empty-restore-btn" type="button">
+            ☁ Restore from Cloud / Backup
           </button>
         </section>
       </main>
@@ -337,16 +351,84 @@
       </div>
     </div>
 
-    <!-- Settings / Backup / Install Modal -->
+    <!-- Settings / Cloud Backup / Install Modal -->
     <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <div class="modal-sheet settings-sheet">
         <header class="modal-header">
           <button id="settingsCloseBtn" class="text-btn" type="button">Done</button>
-          <h2 id="settingsTitle" class="modal-title">Backup & Install</h2>
+          <h2 id="settingsTitle" class="modal-title">Cloud Backup & App</h2>
           <span class="spacer"></span>
         </header>
 
         <div class="settings-body">
+          <section class="settings-card">
+            <div class="settings-card-head">
+              <h3>Google Drive Cloud Sync</h3>
+              <span id="driveStatusBadge" class="status-pill">Setup needed</span>
+            </div>
+            <p class="muted">
+              Back up cards privately to your Google Drive app folder and restore with one tap on any browser or phone.
+            </p>
+            <p id="lastCloudSyncText" class="sync-meta">No cloud backup recorded yet.</p>
+
+            <div class="settings-actions">
+              <button id="driveBackupBtn" class="btn btn-primary btn-block" type="button">
+                ☁ Back Up to Google Drive
+              </button>
+              <button id="driveRestoreBtn" class="btn btn-secondary btn-block" type="button">
+                ↻ One-Click Restore from Google Drive
+              </button>
+            </div>
+
+            <label class="checkbox-row">
+              <input id="autoDriveBackupToggle" type="checkbox" />
+              <span>Auto-backup to Google Drive after saving or deleting a card</span>
+            </label>
+
+            <details id="googleSetupDetails" class="setup-details">
+              <summary>1-Time Google Drive Setup (Client ID)</summary>
+              <div class="setup-steps">
+                <p>
+                  1. Open Google Cloud Console → <strong>APIs &amp; Services → Library</strong> and enable <strong>Google Drive API</strong>.
+                </p>
+                <p>
+                  2. Go to <strong>Credentials → Create Credentials → OAuth client ID</strong> (type: <strong>Web application</strong>).
+                </p>
+                <p>
+                  3. Add Authorized JavaScript origin: <code id="currentOriginCode">https://jsarcher.github.io</code>
+                </p>
+                <div class="form-field">
+                  <label for="googleClientIdInput">Paste Google OAuth Client ID</label>
+                  <input
+                    id="googleClientIdInput"
+                    type="text"
+                    placeholder="123456789-abc....apps.googleusercontent.com"
+                    autocomplete="off"
+                  />
+                </div>
+                <button id="saveClientIdBtn" class="btn btn-secondary btn-block" type="button">
+                  Save Client ID
+                </button>
+              </div>
+            </details>
+          </section>
+
+          <section class="settings-card">
+            <h3>iCloud Drive &amp; Phone Files</h3>
+            <p class="muted">
+              On iPhone/iPad, tap <strong>Save Backup</strong> and pick <strong>Save to Files → iCloud Drive</strong>. To restore, pick the file from iCloud Drive.
+            </p>
+            <div class="settings-actions">
+              <button id="exportBackupBtn" class="btn btn-secondary btn-block" type="button">
+                Save Backup to iCloud / Files (.json)
+              </button>
+              <button id="importBackupBtn" class="btn btn-secondary btn-block" type="button">
+                Restore from iCloud / Files (.json)
+              </button>
+              <input id="importBackupInput" type="file" accept="application/json,.json" class="sr-only" />
+            </div>
+          </section>
+
           <section class="settings-card">
             <h3>Add to Phone Home Screen</h3>
             <p class="muted">
@@ -361,22 +443,6 @@
             <button id="settingsInstallBtn" class="btn btn-primary btn-block hidden" type="button">
               Install CardVault App
             </button>
-          </section>
-
-          <section class="settings-card">
-            <h3>Backup & Restore</h3>
-            <p class="muted">
-              Export all cards (photos + notes) as a single JSON file to transfer to another device.
-            </p>
-            <div class="settings-actions">
-              <button id="exportBackupBtn" class="btn btn-secondary btn-block" type="button">
-                Export Backup (.json)
-              </button>
-              <button id="importBackupBtn" class="btn btn-secondary btn-block" type="button">
-                Import Backup (.json)
-              </button>
-              <input id="importBackupInput" type="file" accept="application/json,.json" class="sr-only" />
-            </div>
           </section>
         </div>
       </div>

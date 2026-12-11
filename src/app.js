@@ -13,6 +13,16 @@ import {
   stopCameraStream,
   supportsLiveCamera
 } from './camera.js';
+import {
+  backupToGoogleDrive,
+  getLastCloudSync,
+  getSavedGoogleClientId,
+  restoreFromGoogleDrive,
+  saveBackupViaShareOrDownload,
+  saveGoogleClientId
+} from './cloud.js';
+
+const LS_AUTO_DRIVE = 'cardvault_auto_drive_backup';
 
 const state = {
   cards: [],
@@ -39,6 +49,7 @@ const els = {
   emptyTitle: document.getElementById('emptyTitle'),
   emptyDesc: document.getElementById('emptyDesc'),
   emptyAddBtn: document.getElementById('emptyAddBtn'),
+  emptyRestoreBtn: document.getElementById('emptyRestoreBtn'),
   addCardFab: document.getElementById('addCardFab'),
 
   // Capture modal
@@ -104,10 +115,20 @@ const els = {
   fsBackBtn: document.getElementById('fsBackBtn'),
 
   // Settings / Install / Backup
+  cloudQuickBtn: document.getElementById('cloudQuickBtn'),
   installPromptBtn: document.getElementById('installPromptBtn'),
   settingsBtn: document.getElementById('settingsBtn'),
   settingsModal: document.getElementById('settingsModal'),
   settingsCloseBtn: document.getElementById('settingsCloseBtn'),
+  driveStatusBadge: document.getElementById('driveStatusBadge'),
+  lastCloudSyncText: document.getElementById('lastCloudSyncText'),
+  driveBackupBtn: document.getElementById('driveBackupBtn'),
+  driveRestoreBtn: document.getElementById('driveRestoreBtn'),
+  autoDriveBackupToggle: document.getElementById('autoDriveBackupToggle'),
+  googleSetupDetails: document.getElementById('googleSetupDetails'),
+  currentOriginCode: document.getElementById('currentOriginCode'),
+  googleClientIdInput: document.getElementById('googleClientIdInput'),
+  saveClientIdBtn: document.getElementById('saveClientIdBtn'),
   settingsInstallBtn: document.getElementById('settingsInstallBtn'),
   exportBackupBtn: document.getElementById('exportBackupBtn'),
   importBackupBtn: document.getElementById('importBackupBtn'),
@@ -157,11 +178,13 @@ function renderLibrary() {
       els.emptyTitle.textContent = 'No matching cards';
       els.emptyDesc.textContent = `No cards or notes matched "${state.searchQuery.trim()}".`;
       els.emptyAddBtn.classList.add('hidden');
+      els.emptyRestoreBtn.classList.add('hidden');
     } else {
       els.emptyTitle.textContent = 'No membership cards yet';
       els.emptyDesc.innerHTML =
         'Tap the <strong>+</strong> button below to take a photo of the front and back of your first card.';
       els.emptyAddBtn.classList.remove('hidden');
+      els.emptyRestoreBtn.classList.remove('hidden');
     }
     return;
   }
@@ -561,21 +584,116 @@ function closeFullscreenViewer() {
 
 async function exportBackup() {
   const cards = await getAllCards();
-  const payload = {
-    app: 'CardVault',
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    cards
-  };
-  const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  const dateStamp = new Date().toISOString().slice(0, 10);
-  a.href = url;
-  a.download = `cardvault-backup-${dateStamp}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-  showToast(`Exported ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}`);
+  try {
+    const mode = await saveBackupViaShareOrDownload(cards);
+    if (mode === 'downloaded') {
+      showToast(`Exported ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}`);
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    showToast('Could not export backup.');
+  }
+}
+
+function renderCloudSettings() {
+  const clientId = getSavedGoogleClientId();
+  const lastSync = getLastCloudSync();
+  const autoEnabled = localStorage.getItem(LS_AUTO_DRIVE) === '1';
+
+  els.currentOriginCode.textContent = window.location.origin;
+  els.googleClientIdInput.value = clientId;
+  els.autoDriveBackupToggle.checked = autoEnabled;
+
+  if (clientId) {
+    els.driveStatusBadge.textContent = 'Configured';
+    els.driveStatusBadge.classList.add('ready');
+    els.googleSetupDetails.open = false;
+  } else {
+    els.driveStatusBadge.textContent = 'Setup needed';
+    els.driveStatusBadge.classList.remove('ready');
+    els.googleSetupDetails.open = true;
+  }
+
+  if (lastSync) {
+    const date = new Date(lastSync);
+    els.lastCloudSyncText.textContent = Number.isNaN(date.getTime())
+      ? `Last cloud backup: ${lastSync}`
+      : `Last cloud backup: ${date.toLocaleString()}`;
+  } else {
+    els.lastCloudSyncText.textContent = 'No Google Drive backup recorded yet.';
+  }
+}
+
+function openSettingsModal() {
+  renderCloudSettings();
+  els.settingsModal.classList.remove('hidden');
+}
+
+async function handleDriveBackup(silent = false) {
+  const clientId = getSavedGoogleClientId();
+  if (!clientId) {
+    if (!silent) {
+      els.googleSetupDetails.open = true;
+      els.googleClientIdInput.focus();
+      showToast('Paste your Google OAuth Client ID first.');
+    }
+    return;
+  }
+
+  if (!silent) {
+    els.driveBackupBtn.disabled = true;
+    els.driveBackupBtn.textContent = 'Backing up to Google Drive...';
+  }
+
+  try {
+    const cards = await getAllCards();
+    const res = await backupToGoogleDrive(cards, clientId);
+    renderCloudSettings();
+    if (!silent) {
+      showToast(`Backed up ${res.count} ${res.count === 1 ? 'card' : 'cards'} to Google Drive`);
+    }
+  } catch (err) {
+    if (!silent) {
+      showToast(err.message || 'Google Drive backup failed.');
+    }
+  } finally {
+    if (!silent) {
+      els.driveBackupBtn.disabled = false;
+      els.driveBackupBtn.textContent = '☁ Back Up to Google Drive';
+    }
+  }
+}
+
+async function handleDriveRestore() {
+  const clientId = getSavedGoogleClientId();
+  if (!clientId) {
+    els.googleSetupDetails.open = true;
+    els.googleClientIdInput.focus();
+    showToast('Paste your Google OAuth Client ID first.');
+    return;
+  }
+
+  els.driveRestoreBtn.disabled = true;
+  els.driveRestoreBtn.textContent = 'Restoring from Google Drive...';
+
+  try {
+    const { cards } = await restoreFromGoogleDrive(clientId);
+    const count = await importCards(cards);
+    await refreshLibrary();
+    els.settingsModal.classList.add('hidden');
+    showToast(`Restored ${count} ${count === 1 ? 'card' : 'cards'} from Google Drive`);
+  } catch (err) {
+    showToast(err.message || 'Google Drive restore failed.');
+  } finally {
+    els.driveRestoreBtn.disabled = false;
+    els.driveRestoreBtn.textContent = '↻ One-Click Restore from Google Drive';
+  }
+}
+
+async function maybeAutoBackupToDrive() {
+  if (localStorage.getItem(LS_AUTO_DRIVE) !== '1') return;
+  if (!getSavedGoogleClientId() || !navigator.onLine) return;
+  await handleDriveBackup(true);
 }
 
 async function handleImportFile(file) {
@@ -622,6 +740,7 @@ function bindEvents() {
 
   els.addCardFab.addEventListener('click', startNewCardFlow);
   els.emptyAddBtn.addEventListener('click', startNewCardFlow);
+  els.emptyRestoreBtn.addEventListener('click', openSettingsModal);
   els.captureCloseBtn.addEventListener('click', closeCaptureModal);
 
   els.captureSkipBackBtn.addEventListener('click', () => {
@@ -730,6 +849,7 @@ function bindEvents() {
     closeCaptureModal();
     await refreshLibrary(saved.id);
     showToast(wasEdit ? `Updated "${saved.name}"` : `Saved "${saved.name}"`);
+    maybeAutoBackupToDrive();
   });
 
   // Detail modal events
@@ -786,16 +906,33 @@ function bindEvents() {
     closeDetailModal();
     await refreshLibrary();
     showToast(`Deleted "${card.name}"`);
+    maybeAutoBackupToDrive();
   });
 
   // Settings / Install / Backup
-  els.settingsBtn.addEventListener('click', () => {
-    els.settingsModal.classList.remove('hidden');
-  });
+  els.cloudQuickBtn.addEventListener('click', openSettingsModal);
+  els.settingsBtn.addEventListener('click', openSettingsModal);
 
   els.settingsCloseBtn.addEventListener('click', () => {
     els.settingsModal.classList.add('hidden');
   });
+
+  els.saveClientIdBtn.addEventListener('click', () => {
+    saveGoogleClientId(els.googleClientIdInput.value);
+    renderCloudSettings();
+    showToast(
+      getSavedGoogleClientId()
+        ? 'Google Client ID saved'
+        : 'Google Client ID cleared'
+    );
+  });
+
+  els.autoDriveBackupToggle.addEventListener('change', (e) => {
+    localStorage.setItem(LS_AUTO_DRIVE, e.target.checked ? '1' : '0');
+  });
+
+  els.driveBackupBtn.addEventListener('click', () => handleDriveBackup(false));
+  els.driveRestoreBtn.addEventListener('click', handleDriveRestore);
 
   els.installPromptBtn.addEventListener('click', triggerInstallPrompt);
   els.settingsInstallBtn.addEventListener('click', triggerInstallPrompt);
