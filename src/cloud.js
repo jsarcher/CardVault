@@ -4,6 +4,9 @@ const ROOT_FOLDER_NAME = 'Cardvault';
 const BACKUP_FILENAME = 'cardvault-backup.json';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 
+const GOOGLE_CLIENT_ID =
+  '319196806729-f50lji91flu39eb2lrfrdnfp4pvlq7ol.apps.googleusercontent.com';
+
 const LS_CLIENT_ID = 'cardvault_google_client_id';
 const LS_LAST_SYNC = 'cardvault_last_cloud_sync';
 
@@ -12,7 +15,7 @@ let cachedToken = null;
 let cachedTokenExpiry = 0;
 
 export function getSavedGoogleClientId() {
-  return localStorage.getItem(LS_CLIENT_ID) || '';
+  return GOOGLE_CLIENT_ID || localStorage.getItem(LS_CLIENT_ID) || '';
 }
 
 export function saveGoogleClientId(clientId) {
@@ -59,7 +62,7 @@ export function loadGoogleIdentityScript() {
 export async function requestGoogleAccessToken(clientId) {
   const id = (clientId || getSavedGoogleClientId()).trim();
   if (!id) {
-    throw new Error('Enter your Google OAuth Client ID first.');
+    throw new Error('Google OAuth Client ID is not configured.');
   }
 
   if (cachedToken && Date.now() < cachedTokenExpiry - 30_000) {

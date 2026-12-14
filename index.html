@@ -355,7 +355,7 @@
           <section class="settings-card">
             <div class="settings-card-head">
               <h3>Google Drive Cloud Sync</h3>
-              <span id="driveStatusBadge" class="status-pill">Setup needed</span>
+              <span id="driveStatusBadge" class="status-pill ready">Configured</span>
             </div>
             <p class="muted">
               Back up card images (<code>Cardvault/A–Z/&lt;Name&gt;-Front.jpg</code> &amp; <code>-Back.jpg</code>) and restore with one tap on any browser or phone.
@@ -376,32 +376,6 @@
               <span>Auto-backup to Google Drive after saving or deleting a card</span>
             </label>
 
-            <details id="googleSetupDetails" class="setup-details">
-              <summary>1-Time Google Drive Setup (Client ID)</summary>
-              <div class="setup-steps">
-                <p>
-                  1. Open Google Cloud Console → <strong>APIs &amp; Services → Library</strong> and enable <strong>Google Drive API</strong>.
-                </p>
-                <p>
-                  2. Go to <strong>Credentials → Create Credentials → OAuth client ID</strong> (type: <strong>Web application</strong>).
-                </p>
-                <p>
-                  3. Add Authorized JavaScript origin: <code id="currentOriginCode">https://jsarcher.github.io</code>
-                </p>
-                <div class="form-field">
-                  <label for="googleClientIdInput">Paste Google OAuth Client ID</label>
-                  <input
-                    id="googleClientIdInput"
-                    type="text"
-                    placeholder="123456789-abc....apps.googleusercontent.com"
-                    autocomplete="off"
-                  />
-                </div>
-                <button id="saveClientIdBtn" class="btn btn-secondary btn-block" type="button">
-                  Save Client ID
-                </button>
-              </div>
-            </details>
           </section>
 
           <section class="settings-card">
@@ -483,7 +457,7 @@
     <!-- Toast Notification -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-    <div style="text-align:center;font-size:10px;opacity:0.5;margin:8px 0;">V1.1</div>
+    <div style="text-align:center;font-size:10px;opacity:0.5;margin:8px 0;">V1.2</div>
 
     <script type="module" src="./src/app.js"></script>
   </body>

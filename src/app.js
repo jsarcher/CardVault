@@ -20,8 +20,7 @@ import {
   loadGoogleIdentityScript,
   requestGoogleAccessToken,
   restoreFromGoogleDrive,
-  saveBackupViaShareOrDownload,
-  saveGoogleClientId
+  saveBackupViaShareOrDownload
 } from './cloud.js';
 
 const LS_AUTO_DRIVE = 'cardvault_auto_drive_backup';
@@ -128,10 +127,6 @@ const els = {
   driveBackupBtn: document.getElementById('driveBackupBtn'),
   driveRestoreBtn: document.getElementById('driveRestoreBtn'),
   autoDriveBackupToggle: document.getElementById('autoDriveBackupToggle'),
-  googleSetupDetails: document.getElementById('googleSetupDetails'),
-  currentOriginCode: document.getElementById('currentOriginCode'),
-  googleClientIdInput: document.getElementById('googleClientIdInput'),
-  saveClientIdBtn: document.getElementById('saveClientIdBtn'),
   settingsInstallBtn: document.getElementById('settingsInstallBtn'),
   exportBackupBtn: document.getElementById('exportBackupBtn'),
   importBackupBtn: document.getElementById('importBackupBtn'),
@@ -703,18 +698,14 @@ function renderCloudSettings() {
   const lastSync = getLastCloudSync();
   const autoEnabled = localStorage.getItem(LS_AUTO_DRIVE) === '1';
 
-  els.currentOriginCode.textContent = window.location.origin;
-  els.googleClientIdInput.value = clientId;
   els.autoDriveBackupToggle.checked = autoEnabled;
 
   if (clientId) {
     els.driveStatusBadge.textContent = 'Configured';
     els.driveStatusBadge.classList.add('ready');
-    els.googleSetupDetails.open = false;
   } else {
     els.driveStatusBadge.textContent = 'Setup needed';
     els.driveStatusBadge.classList.remove('ready');
-    els.googleSetupDetails.open = true;
   }
 
   if (lastSync) {
@@ -736,9 +727,7 @@ async function handleDriveBackup(silent = false) {
   const clientId = getSavedGoogleClientId();
   if (!clientId) {
     if (!silent) {
-      els.googleSetupDetails.open = true;
-      els.googleClientIdInput.focus();
-      showToast('Paste your Google OAuth Client ID first.');
+      showToast('Google Drive is not configured.');
     }
     return;
   }
@@ -780,9 +769,7 @@ async function handleDriveBackup(silent = false) {
 async function handleDriveRestore() {
   const clientId = getSavedGoogleClientId();
   if (!clientId) {
-    els.googleSetupDetails.open = true;
-    els.googleClientIdInput.focus();
-    showToast('Paste your Google OAuth Client ID first.');
+    showToast('Google Drive is not configured.');
     return;
   }
 
@@ -1050,16 +1037,6 @@ function bindEvents() {
 
   els.settingsCloseBtn?.addEventListener('click', () => {
     els.settingsModal?.classList.add('hidden');
-  });
-
-  els.saveClientIdBtn?.addEventListener('click', () => {
-    saveGoogleClientId(els.googleClientIdInput?.value || '');
-    renderCloudSettings();
-    showToast(
-      getSavedGoogleClientId()
-        ? 'Google Client ID saved'
-        : 'Google Client ID cleared'
-    );
   });
 
   els.autoDriveBackupToggle?.addEventListener('change', (e) => {
