@@ -18,6 +18,7 @@ import {
   getLastCloudSync,
   getSavedGoogleClientId,
   loadGoogleIdentityScript,
+  requestGoogleAccessToken,
   restoreFromGoogleDrive,
   saveBackupViaShareOrDownload,
   saveGoogleClientId
@@ -747,6 +748,10 @@ async function handleDriveBackup(silent = false) {
     els.driveBackupBtn.textContent = 'Backing up to Google Drive...';
   }
 
+  // Request the OAuth token up front (within the user gesture) so iOS doesn't
+  // block the Google sign-in popup.
+  await requestGoogleAccessToken(clientId);
+
   try {
     const cards = await getAllCards();
     const res = await backupToGoogleDrive(cards, clientId, (done, total) => {
@@ -783,6 +788,8 @@ async function handleDriveRestore() {
 
   els.driveRestoreBtn.disabled = true;
   els.driveRestoreBtn.textContent = 'Restoring from Google Drive...';
+
+  await requestGoogleAccessToken(clientId);
 
   try {
     const { cards } = await restoreFromGoogleDrive(clientId);
