@@ -17,6 +17,7 @@ import {
   backupToGoogleDrive,
   getLastCloudSync,
   getSavedGoogleClientId,
+  loadGoogleIdentityScript,
   restoreFromGoogleDrive,
   saveBackupViaShareOrDownload,
   saveGoogleClientId
@@ -135,6 +136,11 @@ const els = {
   importBackupBtn: document.getElementById('importBackupBtn'),
   importBackupInput: document.getElementById('importBackupInput'),
 
+  // iOS Add to Home Screen guide
+  iosInstallModal: document.getElementById('iosInstallModal'),
+  iosInstallCloseBtn: document.getElementById('iosInstallCloseBtn'),
+  iosInstallGotItBtn: document.getElementById('iosInstallGotItBtn'),
+
   toast: document.getElementById('toast')
 };
 
@@ -190,6 +196,7 @@ function getAllHashtags(cards) {
 }
 
 function renderHashtagBar(allTags) {
+  if (!els.hashtagFilterBar) return;
   els.hashtagFilterBar.innerHTML = '';
   if (allTags.length === 0) {
     els.hashtagFilterBar.classList.add('hidden');
@@ -742,10 +749,16 @@ async function handleDriveBackup(silent = false) {
 
   try {
     const cards = await getAllCards();
-    const res = await backupToGoogleDrive(cards, clientId);
+    const res = await backupToGoogleDrive(cards, clientId, (done, total) => {
+      if (!silent) {
+        els.driveBackupBtn.textContent = `Uploading image ${done} of ${total}...`;
+      }
+    });
     renderCloudSettings();
     if (!silent) {
-      showToast(`Backed up ${res.count} ${res.count === 1 ? 'card' : 'cards'} to Google Drive`);
+      showToast(
+        `Backed up ${res.count} ${res.count === 1 ? 'card' : 'cards'} (${res.imageCount} ${res.imageCount === 1 ? 'image' : 'images'}) to Cardvault`
+      );
     }
   } catch (err) {
     if (!silent) {
@@ -806,13 +819,34 @@ async function handleImportFile(file) {
   }
 }
 
+function isIosDevice() {
+  return (
+    /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
+}
+
+function isRunningStandalone() {
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true
+  );
+}
+
 async function triggerInstallPrompt() {
-  if (!state.deferredInstallPrompt) return;
-  state.deferredInstallPrompt.prompt();
-  await state.deferredInstallPrompt.userChoice;
-  state.deferredInstallPrompt = null;
-  els.installPromptBtn.classList.add('hidden');
-  els.settingsInstallBtn.classList.add('hidden');
+  if (state.deferredInstallPrompt) {
+    state.deferredInstallPrompt.prompt();
+    await state.deferredInstallPrompt.userChoice;
+    state.deferredInstallPrompt = null;
+    els.installPromptBtn?.classList.add('hidden');
+    els.settingsInstallBtn?.classList.add('hidden');
+    return;
+  }
+
+  if (isIosDevice() && !isRunningStandalone()) {
+    els.settingsModal?.classList.add('hidden');
+    els.iosInstallModal?.classList.remove('hidden');
+  }
 }
 
 /* ============================================================================
@@ -820,32 +854,32 @@ async function triggerInstallPrompt() {
  * ========================================================================== */
 
 function bindEvents() {
-  els.searchInput.addEventListener('input', (e) => {
+  els.searchInput?.addEventListener('input', (e) => {
     state.searchQuery = e.target.value;
-    els.clearSearchBtn.classList.toggle('hidden', !state.searchQuery);
+    els.clearSearchBtn?.classList.toggle('hidden', !state.searchQuery);
     renderLibrary();
   });
 
-  els.clearSearchBtn.addEventListener('click', () => {
+  els.clearSearchBtn?.addEventListener('click', () => {
     state.searchQuery = '';
-    els.searchInput.value = '';
-    els.clearSearchBtn.classList.add('hidden');
+    if (els.searchInput) els.searchInput.value = '';
+    els.clearSearchBtn?.classList.add('hidden');
     renderLibrary();
   });
 
-  els.addCardFab.addEventListener('click', startNewCardFlow);
-  els.emptyAddBtn.addEventListener('click', startNewCardFlow);
-  els.emptyRestoreBtn.addEventListener('click', openSettingsModal);
-  els.captureCloseBtn.addEventListener('click', closeCaptureModal);
+  els.addCardFab?.addEventListener('click', startNewCardFlow);
+  els.emptyAddBtn?.addEventListener('click', startNewCardFlow);
+  els.emptyRestoreBtn?.addEventListener('click', openSettingsModal);
+  els.captureCloseBtn?.addEventListener('click', closeCaptureModal);
 
-  els.captureSkipBackBtn.addEventListener('click', () => {
+  els.captureSkipBackBtn?.addEventListener('click', () => {
     if (!state.draft) return;
     state.draft.pendingPair = null;
     state.draft.step = 'details';
     renderCaptureStep();
   });
 
-  els.shutterBtn.addEventListener('click', () => {
+  els.shutterBtn?.addEventListener('click', () => {
     try {
       const pair = captureFrameFromVideo(els.cameraVideo, els.cardGuideFrame);
       handleCapturedPair(pair);
@@ -854,71 +888,71 @@ function bindEvents() {
     }
   });
 
-  els.torchBtn.addEventListener('click', async () => {
+  els.torchBtn?.addEventListener('click', async () => {
     state.torchOn = !state.torchOn;
     const ok = await setTorchEnabled(state.videoTrack, state.torchOn);
     if (!ok) state.torchOn = false;
-    els.torchBtn.classList.toggle('active', state.torchOn);
+    els.torchBtn?.classList.toggle('active', state.torchOn);
   });
 
-  els.nativeCameraBtn.addEventListener('click', () => els.nativeCameraInput.click());
-  els.fallbackNativeCamBtn.addEventListener('click', () => els.nativeCameraInput.click());
-  els.galleryBtn.addEventListener('click', () => els.galleryInput.click());
+  els.nativeCameraBtn?.addEventListener('click', () => els.nativeCameraInput?.click());
+  els.fallbackNativeCamBtn?.addEventListener('click', () => els.nativeCameraInput?.click());
+  els.galleryBtn?.addEventListener('click', () => els.galleryInput?.click());
 
-  els.nativeCameraInput.addEventListener('change', (e) => {
+  els.nativeCameraInput?.addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     handleFileSelection(file);
   });
 
-  els.galleryInput.addEventListener('change', (e) => {
+  els.galleryInput?.addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     handleFileSelection(file);
   });
 
-  els.rotatePreviewBtn.addEventListener('click', async () => {
+  els.rotatePreviewBtn?.addEventListener('click', async () => {
     if (!state.draft || !state.draft.pendingPair) return;
     const rotated = await rotateDataUrl90(state.draft.pendingPair.fullImage);
     state.draft.pendingPair = rotated;
     renderCaptureStep();
   });
 
-  els.retakeBtn.addEventListener('click', () => {
+  els.retakeBtn?.addEventListener('click', () => {
     if (!state.draft) return;
     state.draft.pendingPair = null;
     renderCaptureStep();
   });
 
-  els.confirmSideBtn.addEventListener('click', confirmCurrentSide);
+  els.confirmSideBtn?.addEventListener('click', confirmCurrentSide);
 
-  els.editFrontThumbBtn.addEventListener('click', () => {
+  els.editFrontThumbBtn?.addEventListener('click', () => {
     if (!state.draft) return;
-    state.draft.name = els.cardNameInput.value;
-    state.draft.notes = els.cardNotesInput.value;
+    state.draft.name = els.cardNameInput?.value || '';
+    state.draft.notes = els.cardNotesInput?.value || '';
     state.draft.pendingPair = null;
     state.draft.returnToDetailsAfterCapture = true;
     state.draft.step = 'front';
     renderCaptureStep();
   });
 
-  els.editBackThumbBtn.addEventListener('click', () => {
+  els.editBackThumbBtn?.addEventListener('click', () => {
     if (!state.draft) return;
-    state.draft.name = els.cardNameInput.value;
-    state.draft.notes = els.cardNotesInput.value;
+    state.draft.name = els.cardNameInput?.value || '';
+    state.draft.notes = els.cardNotesInput?.value || '';
     state.draft.pendingPair = null;
     state.draft.returnToDetailsAfterCapture = true;
     state.draft.step = 'back';
     renderCaptureStep();
   });
 
-  els.cardNameInput.addEventListener('input', () => {
+  els.cardNameInput?.addEventListener('input', () => {
     if (els.cardNameInput.value.trim()) {
-      els.cardNameError.classList.add('hidden');
+      els.cardNameError?.classList.add('hidden');
     }
   });
 
-  els.detailsStage.addEventListener('submit', async (e) => {
+  els.detailsStage?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!state.draft) return;
 
@@ -948,51 +982,51 @@ function bindEvents() {
   });
 
   // Detail modal events
-  els.detailBackBtn.addEventListener('click', closeDetailModal);
+  els.detailBackBtn?.addEventListener('click', closeDetailModal);
 
-  els.detailEditBtn.addEventListener('click', () => {
+  els.detailEditBtn?.addEventListener('click', () => {
     const card = getSelectedCard();
     if (card) startEditCardFlow(card, 'details');
   });
 
-  els.detailAddBackBtn.addEventListener('click', () => {
+  els.detailAddBackBtn?.addEventListener('click', () => {
     const card = getSelectedCard();
     if (card) startEditCardFlow(card, 'back');
   });
 
-  els.tabFrontBtn.addEventListener('click', () => {
+  els.tabFrontBtn?.addEventListener('click', () => {
     state.detailSide = 'front';
     renderDetailModal();
   });
 
-  els.tabBackBtn.addEventListener('click', () => {
+  els.tabBackBtn?.addEventListener('click', () => {
     state.detailSide = 'back';
     renderDetailModal();
   });
 
-  els.detailCardViewport.addEventListener('click', () => {
+  els.detailCardViewport?.addEventListener('click', () => {
     const card = getSelectedCard();
     if (!card || !card.backImage) return;
     state.detailSide = state.detailSide === 'front' ? 'back' : 'front';
     renderDetailModal();
   });
 
-  els.fullscreenScanBtn.addEventListener('click', openFullscreenViewer);
-  els.closeFullscreenBtn.addEventListener('click', closeFullscreenViewer);
+  els.fullscreenScanBtn?.addEventListener('click', openFullscreenViewer);
+  els.closeFullscreenBtn?.addEventListener('click', closeFullscreenViewer);
 
-  els.fsFrontBtn.addEventListener('click', () => {
+  els.fsFrontBtn?.addEventListener('click', () => {
     state.detailSide = 'front';
     renderDetailModal();
     openFullscreenViewer();
   });
 
-  els.fsBackBtn.addEventListener('click', () => {
+  els.fsBackBtn?.addEventListener('click', () => {
     state.detailSide = 'back';
     renderDetailModal();
     openFullscreenViewer();
   });
 
-  els.detailDeleteBtn.addEventListener('click', async () => {
+  els.detailDeleteBtn?.addEventListener('click', async () => {
     const card = getSelectedCard();
     if (!card) return;
     if (!window.confirm(`Delete "${card.name}" from your library?`)) return;
@@ -1005,14 +1039,14 @@ function bindEvents() {
   });
 
   // Settings / Install / Backup
-  els.settingsBtn.addEventListener('click', openSettingsModal);
+  els.settingsBtn?.addEventListener('click', openSettingsModal);
 
-  els.settingsCloseBtn.addEventListener('click', () => {
-    els.settingsModal.classList.add('hidden');
+  els.settingsCloseBtn?.addEventListener('click', () => {
+    els.settingsModal?.classList.add('hidden');
   });
 
-  els.saveClientIdBtn.addEventListener('click', () => {
-    saveGoogleClientId(els.googleClientIdInput.value);
+  els.saveClientIdBtn?.addEventListener('click', () => {
+    saveGoogleClientId(els.googleClientIdInput?.value || '');
     renderCloudSettings();
     showToast(
       getSavedGoogleClientId()
@@ -1021,18 +1055,24 @@ function bindEvents() {
     );
   });
 
-  els.autoDriveBackupToggle.addEventListener('change', (e) => {
+  els.autoDriveBackupToggle?.addEventListener('change', (e) => {
     localStorage.setItem(LS_AUTO_DRIVE, e.target.checked ? '1' : '0');
   });
 
-  els.driveBackupBtn.addEventListener('click', () => handleDriveBackup(false));
-  els.driveRestoreBtn.addEventListener('click', handleDriveRestore);
+  els.driveBackupBtn?.addEventListener('click', () => handleDriveBackup(false));
+  els.driveRestoreBtn?.addEventListener('click', handleDriveRestore);
 
-  els.installPromptBtn.addEventListener('click', triggerInstallPrompt);
-  els.settingsInstallBtn.addEventListener('click', triggerInstallPrompt);
-  els.exportBackupBtn.addEventListener('click', exportBackup);
-  els.importBackupBtn.addEventListener('click', () => els.importBackupInput.click());
-  els.importBackupInput.addEventListener('change', (e) => {
+  els.installPromptBtn?.addEventListener('click', triggerInstallPrompt);
+  els.settingsInstallBtn?.addEventListener('click', triggerInstallPrompt);
+  els.iosInstallCloseBtn?.addEventListener('click', () => {
+    els.iosInstallModal?.classList.add('hidden');
+  });
+  els.iosInstallGotItBtn?.addEventListener('click', () => {
+    els.iosInstallModal?.classList.add('hidden');
+  });
+  els.exportBackupBtn?.addEventListener('click', exportBackup);
+  els.importBackupBtn?.addEventListener('click', () => els.importBackupInput?.click());
+  els.importBackupInput?.addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     handleImportFile(file);
@@ -1041,18 +1081,52 @@ function bindEvents() {
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     state.deferredInstallPrompt = e;
-    els.installPromptBtn.classList.remove('hidden');
-    els.settingsInstallBtn.classList.remove('hidden');
+    els.installPromptBtn?.classList.remove('hidden');
+    els.settingsInstallBtn?.classList.remove('hidden');
   });
 }
 
 async function init() {
   bindEvents();
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
-      // Service worker registration is optional in non-HTTPS dev contexts
+  // Preload Google Identity Services so the Drive backup popup opens within
+  // the user-gesture window on iOS (avoids "pop-up failed"/blocked popups).
+  loadGoogleIdentityScript().catch(() => {});
+
+  if (isIosDevice() && !isRunningStandalone()) {
+    els.installPromptBtn?.classList.remove('hidden');
+    if (els.settingsInstallBtn) {
+      els.settingsInstallBtn.textContent = 'Add to iPhone Home Screen';
+      els.settingsInstallBtn.classList.remove('hidden');
+    }
+  }
+
+  if (navigator.storage && typeof navigator.storage.persist === 'function') {
+    navigator.storage.persist().catch(() => {
+      // Best-effort request to prevent automatic browser eviction
     });
   }
+
+  if ('serviceWorker' in navigator) {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloading = false;
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloading) return;
+      reloading = true;
+      showToast('Updating to latest version...');
+      setTimeout(() => window.location.reload(), 700);
+    });
+
+    navigator.serviceWorker
+      .register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        reg.update().catch(() => {});
+      })
+      .catch(() => {
+        // Service worker registration is optional in non-HTTPS dev contexts
+      });
+  }
+
   await refreshLibrary();
 }
 

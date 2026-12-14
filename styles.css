@@ -1161,6 +1161,29 @@ textarea {
   word-break: break-all;
 }
 
+.ios-install-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 0.94rem;
+}
+
+.share-icon-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: 0 3px;
+  vertical-align: middle;
+  border-radius: 7px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  color: var(--accent);
+}
+
 /* Toast */
 .toast {
   position: fixed;

@@ -358,7 +358,7 @@
               <span id="driveStatusBadge" class="status-pill">Setup needed</span>
             </div>
             <p class="muted">
-              Back up cards privately to your Google Drive app folder and restore with one tap on any browser or phone.
+              Back up card images (<code>Cardvault/A–Z/&lt;Name&gt;-Front.jpg</code> &amp; <code>-Back.jpg</code>) and restore with one tap on any browser or phone.
             </p>
             <p id="lastCloudSyncText" class="sync-meta">No cloud backup recorded yet.</p>
 
@@ -439,8 +439,51 @@
       </div>
     </div>
 
+    <!-- iPhone / iPad Add to Home Screen Guide Modal -->
+    <div id="iosInstallModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="iosInstallTitle">
+      <div class="modal-sheet ios-install-sheet">
+        <header class="modal-header">
+          <span class="spacer"></span>
+          <h2 id="iosInstallTitle" class="modal-title">Add to iPhone Home Screen</h2>
+          <button id="iosInstallCloseBtn" class="text-btn" type="button">Done</button>
+        </header>
+
+        <div class="settings-body">
+          <p class="muted">
+            Install CardVault on your iPhone or iPad Home Screen for full-screen offline access:
+          </p>
+
+          <ol class="ios-install-steps">
+            <li>
+              Make sure this page is open in <strong>Safari</strong> (if opened inside Messages or Mail, tap <strong>Open in Safari</strong> first).
+            </li>
+            <li>
+              Tap Safari's <strong>Share</strong> button
+              <span class="share-icon-badge" aria-label="Share icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3v12" />
+                  <path d="m7 8 5-5 5 5" />
+                  <path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
+                </svg>
+              </span>
+              at the bottom of the screen.
+            </li>
+            <li>
+              Scroll down and tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.
+            </li>
+          </ol>
+
+          <button id="iosInstallGotItBtn" class="btn btn-primary btn-block" type="button">
+            Got It
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Toast Notification -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <div style="text-align:center;font-size:10px;opacity:0.5;margin:8px 0;">V1.1</div>
 
     <script type="module" src="./src/app.js"></script>
   </body>
